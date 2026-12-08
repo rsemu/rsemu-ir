@@ -1,6 +1,6 @@
 //! Temporaries, their types, and immediate values.
 
-use core::fmt;
+use ::core::fmt;
 
 /// The type of an IR temporary.
 ///

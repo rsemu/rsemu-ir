@@ -3,9 +3,9 @@
 
 use crate::ir::op::{Cond, MemOp, Opcode};
 use crate::ir::types::{Const, Temp, Type};
+use ::core::fmt;
 use alloc::vec;
 use alloc::vec::Vec;
-use core::fmt;
 
 /// A slot in a guest's architectural state, numbered by that guest's frontend.
 ///

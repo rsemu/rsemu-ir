@@ -1,7 +1,7 @@
 //! Opcodes, and the descriptors that ride on them.
 
 use crate::core::value::Width;
-use core::fmt;
+use ::core::fmt;
 
 /// An IR opcode.
 ///
