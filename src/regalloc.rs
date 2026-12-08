@@ -387,7 +387,7 @@ pub fn linear_scan_except(
                     .iter()
                     .enumerate()
                     .filter(|(_, a)| class & (1 << a.reg) != 0)
-                    .max_by_key(|(_, a)| (a.end, core::cmp::Reverse(a.temp)))
+                    .max_by_key(|(_, a)| (a.end, ::core::cmp::Reverse(a.temp)))
                     .map(|(at, _)| at);
                 if let Some(at) = victim
                     && active[at].end > end

@@ -209,7 +209,7 @@ fn expect_type(
     block: &Block,
     temp: Option<Temp>,
     want: Type,
-) -> core::result::Result<(), alloc::string::String> {
+) -> ::core::result::Result<(), alloc::string::String> {
     let Some(temp) = temp else {
         return Err(format!("expected a {want} operand and there is none"));
     };
