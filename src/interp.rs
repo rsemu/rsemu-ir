@@ -154,6 +154,29 @@ pub struct Stretch<'a> {
     pub count: u64,
 }
 
+impl<'a> Stretch<'a> {
+    /// A stretch from its parts. For the JIT backends in `rsemu-jit`, which
+    /// summarise their own event logs; the struct is `#[non_exhaustive]`, so
+    /// another crate cannot build it with a literal.
+    #[doc(hidden)]
+    #[must_use]
+    pub const fn new(
+        before: u64,
+        prev: Option<&'a InsnStart>,
+        last: &'a InsnStart,
+        after: u64,
+        count: u64,
+    ) -> Self {
+        Stretch {
+            before,
+            prev,
+            last,
+            after,
+            count,
+        }
+    }
+}
+
 /// Everything the IR cannot do for itself.
 ///
 /// Deliberately small: the guest register file, guest memory, the tick
