@@ -1,5 +1,10 @@
 # rsemu-ir
 
+[![CI](https://github.com/rsemu/rsemu-ir/actions/workflows/ci.yml/badge.svg)](https://github.com/rsemu/rsemu-ir/actions/workflows/ci.yml)
+[![crates.io](https://img.shields.io/crates/v/rsemu-ir.svg)](https://crates.io/crates/rsemu-ir)
+[![docs.rs](https://img.shields.io/docsrs/rsemu-ir)](https://docs.rs/rsemu-ir)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 The rsemu emulator's CPU-independent intermediate representation for translated guest code.
 
 Part of [rsemu](https://github.com/rsemu/rsemu), a multiplatform emulator in
