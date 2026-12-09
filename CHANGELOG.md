@@ -10,6 +10,12 @@ rsemu 0.0.29. For the history of this code before 0.1.0, see
 [rsemu's changelog](https://github.com/rsemu/rsemu/blob/master/CHANGELOG.md).
 
 ## [Unreleased]
+## [0.1.1](https://github.com/rsemu/rsemu-ir/compare/v0.1.0...v0.1.1) - 2026-12-09
+
+### Other
+
+- raise the MSRV to 1.95
+- add CI, crates.io, docs.rs and license badges to the README
 ## [0.1.0](https://github.com/rsemu/rsemu-ir/releases/tag/v0.1.0) - 2026-12-08
 
 ### Added
