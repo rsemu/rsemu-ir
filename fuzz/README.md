@@ -32,7 +32,7 @@ panics on a block the verifier would have rejected is a pass that panics the day
 someone reorders the pipeline.
 
 The pass is fuzzed alongside because it is the one component here whose *job* is
-to delete things. Flags are ordinary temporaries in this IR (`src/ir/mod.rs`,
+to delete things. Flags are ordinary temporaries in this IR (`src/lib.rs`,
 decision 1), which is a debt until DCE removes the parity and half-carry
 temporaries nothing reads — and a DCE that also removes a store, a charge, a
 6502 dummy read or the temporary an `insn_start` names is a silent miscompile:
