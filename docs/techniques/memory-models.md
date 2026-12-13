@@ -47,7 +47,7 @@ atomics stress suite.
 
 The mode those guest programs have to run in, and what a run in it is checked
 by when a state hash is not available, is
-[`parallel-execution.md`](https://github.com/rsemu/rsemu/blob/master/docs/techniques/parallel-execution.md). The short version, because it
+[`parallel-execution.md`](https://github.com/rsemu/rsemu-core/blob/master/docs/techniques/parallel-execution.md). The short version, because it
 decides how a litmus result should be read: a *lost update* is a value no
 interleaving could produce, so it is a gate on any host; a missing *barrier* is
 not, because a host strong enough to hide the reordering hides it before and
