@@ -18,34 +18,49 @@ browser frontend over all of them.
 
 ```toml
 [dependencies]
-rsemu-core = { version = "0.2", features = ["std"] }
-rsemu-ir = { version = "0.2", features = ["std"] }
+rsemu-ir = "0.2"
 ```
 
-A device family is used through `rsemu_core::machine::Catalog`:
+Use `BlockBuilder` to emit typed instructions. This block adds two
+integer operands and returns to the dispatcher. The verifier checks
+the block before a backend consumes it.
 
-```rust,ignore
-let mut catalog = rsemu_core::machine::Catalog::new();
-rsemu_ir::register(&mut catalog)?;
+```rust
+use rsemu_ir::{BlockBuilder, Const, Opcode, Type, verify};
+
+fn main() {
+    let mut block = BlockBuilder::new(0x1000, 0);
+    let a = block.imm(Type::I64, Const::Int(7));
+    let b = block.imm(Type::I64, Const::Int(5));
+    let sum = block.binary(Opcode::ADD, Type::I64, a, b);
+    block.exit_tb();
+
+    let block = block.finish();
+    verify(&block).expect("valid IR");
+    assert_eq!(block.type_of(sum), Some(Type::I64));
+}
 ```
 
-Every component is a Cargo feature, with the same name as in `rsemu`. This
-crate's own: `ir`. A feature that names a component of another rsemu
-crate turns that crate on with it. `std` is a default feature;
-`--no-default-features` is the `no_std + alloc` build.
-
-Depends on: `rsemu-core`.
+The default features are `ir` and `std`. For a `no_std` build with
+`alloc`, disable default features and enable `ir`.
 
 ## Developing
 
-The rsemu crates are developed side by side, without a Cargo workspace. Clone
-[rsemu-dev](https://github.com/rsemu/rsemu-dev) and run its `clone-all.sh` and
-`gen-patch.py`: they check out every crate next to each other and write a
-`.cargo/config.toml` in the parent directory whose `[patch.crates-io]` points
-each `rsemu-*` dependency at its local checkout.
+Clone [rsemu-dev](https://github.com/rsemu/rsemu-dev) and run these commands
+from its root.
 
-Design rules, provenance rules and commit conventions are rsemu's:
-[CLAUDE.md](https://github.com/rsemu/rsemu/blob/master/CLAUDE.md).
+```sh
+./clone-all.sh
+cd crates/rsemu-ir
+cargo test --all-features
+```
+
+The script checks out the crates side by side and writes
+`crates/.cargo/config.toml`. Run Cargo inside the crate directory to use
+the local dependencies. Each checkout has its own Git history.
+
+See [the project guidelines](https://github.com/rsemu/rsemu/blob/master/CLAUDE.md)
+for design rules, source provenance and commit conventions.
 
 ## License
 
