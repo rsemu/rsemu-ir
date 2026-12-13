@@ -64,25 +64,69 @@ leg is for.
   cases. Decide deliberately and write the reasoning down.
 - Each frontend gets its own memory-model conformance suite (`ROADMAP.md` §12).
 
-## Where this stands today, measured
+## Current guarantees for shared RAM
 
-Five things are kept and one is not. Everything below is reachable **only**
-under `ThreadingMode::Parallel`, which is opt-in (`--threading parallel`, or a
-`threading` statement in a machine file); no board in `machines/` selects it,
-`Deterministic` is the default, and `usermode`'s `ThreadSet` runs every guest
-thread on one host thread by design. Under one host thread the finest
-interleaving there is is one whole instruction, so none of it can be observed —
-which is why the tree has got this far without it mattering.
+`ThreadingMode::Parallel` lets guest CPUs execute on different host
+threads. Register all CPUs with their shared `AddressSpace` before starting
+workers. The default deterministic scheduler switches CPUs at instruction
+boundaries. A device callback can still issue nested accesses on one thread.
 
-**Kept.** The load-reserved pair, by `core::space::ExclusiveMonitor`: a store by
-any observer to the reservation granule clears the slot, so a store-conditional
-that raced anything fails and the guest retries. The x86 locked
-read-modify-write, by `core::space::BusLock`, against *another* locked one.
+* The bus lock orders locked instructions against each other. At supported
+  widths, aligned RAM read-modify-write operations use host atomics to
+  avoid losing an ordinary store. With `ram-wide` this covers 1, 2 and 4
+  bytes, plus 8 bytes on 64-bit hosts or wasm32. The byte-backed store
+  guarantees single-copy access only for a byte.
+* `SpaceView::store_exclusive_ram` rechecks both the physical reservation
+  and the value returned by the load-exclusive. A same-value store or an
+  A → B → A sequence can leave the bytes unchanged and still break the
+  claim. Once two CPUs have registered, ordinary RAM value stores through
+  the space or its access cache hold the monitor guard while moving the
+  bytes. A store that starts before the reservation cannot finish inside
+  the exclusive commit. This mode stays active after a CPU detaches.
+* `SpaceView::store_exclusive_pair_ram` checks both elements before
+  modifying either. An aligned Arm pair must fit in one writable RAM
+  mapping. Two words can use one host doubleword compare-exchange.
+  The backing store also publishes a sequence number around the update
+  so short RAM reads can retry. Two separate guest loads may still
+  observe the commit between them.
 
-**Kept, as of this round: the A64 atomics, against each other.** The paragraph
-above was true of the *interval* between a load-reserved and its
-store-conditional and not of the instructions themselves, and the difference
-cost updates. `cpu::arm::a64` issued a `FEAT_LSE` atomic as a separate load and
+The monitor serializes overlapping ordinary RAM value stores and
+exclusive commits on a shared space. Its guards never span a device
+callback or a DMA burst. Split mappings, unregistered writers racing a lone CPU, direct host
+pointers and aliases through another address or space can bypass the
+ordering. A native engine offering direct memory access must check
+`ExclusiveMonitor::is_shared()` before using a plan that bypasses it.
+Byte-backed loads can still tear, even when the following conditional
+store fails. See the
+[parallel execution guide](https://github.com/rsemu/rsemu-core/blob/master/docs/techniques/parallel-execution.md)
+for the supported paths and tests.
+
+The RISC-V and A64 stress tests race a plain writer against a conditional
+store that writes back exactly what it read. A stale read-back by the
+writer is a lost update. In the A64 pair test a guard covering only the
+last reservation check and commit still lost updates in 9 of 40 runs.
+Guarding ordinary RAM value stores too gave zero failures in 100 runs,
+each with 60,000 attempts per pair width. Run the tests in both RAM modes.
+
+```sh
+# In rsemu-cpu-riscv
+cargo test --release --test riscv_amo_atomicity a_store_conditional_cannot_undo
+cargo test --release --features ram-wide --test riscv_amo_atomicity a_store_conditional_cannot_undo
+# In rsemu-cpu-arm
+cargo test --release --features cpu-arm-a64 --test a64_lse_atomicity a_paired_store_cannot_undo
+cargo test --release --features cpu-arm-a64,ram-wide --test a64_lse_atomicity a_paired_store_cannot_undo
+```
+
+## Earlier atomicity measurements
+
+The following measurements predate the shared RAM guard. They record the
+failures that motivated the bus lock and monitor changes, and the cost of
+taking the full bus lock on every write.
+
+### A64 atomics against each other
+
+Early implementations lost updates even with the reservation interval
+protected. `cpu::arm::a64` issued a `FEAT_LSE` atomic as a separate load and
 store with nothing held across them, checked a `STXR`'s monitor and then stored
 as two acts, and claimed a `LDXR`'s reservation *after* the read had already
 returned — so a sibling's store in any of those three windows went unnoticed.
@@ -118,15 +162,14 @@ other observer … is **guaranteed** to clear the marking"), while clearing on a
 store that *faulted* is only ever permitted — so the first call keeps the
 licence and the second keeps the requirement, and there is no trade at all.
 `core::space::monitor`, "The transfer is the window", has the interleaving and
-the citations; what is left after it is "Not kept: a plain store against another
-master's atomic" below, which is where all three of these objects' residuals are
-now written down once. And **fixing one instruction of a pair is not
-fixing the pair**: the `STXR` half was locked a round before the `LDXR` half,
+the citations. The next experiment also tested stores in flight during
+the final check. The `STXR` half was locked a round before the `LDXR` half,
 and the defect that survived cost one update in 120 000, which is exactly the
 size a single green run hides.
 
-**Kept, as of this round: the RISC-V `A` extension, against itself.** All four
-windows were in `cpu::riscv::exec` verbatim, and the port is line for line:
+### RISC-V atomics against each other
+
+All four windows were also present in `cpu::riscv::exec`. The fix used
 `Exec::lock_bus` across an AMO, across an `SC` and across an `LR`, and
 `Exec::reserve_then_read` claiming the granule before the read issues. What
 differs is the manual rather than the mechanism. An AMO is Volume I's
@@ -149,13 +192,13 @@ the reason is worth keeping: a lost update is not a reordering. It is a value
 no interleaving could have produced, so no amount of host strength hides it and
 the assertion can be an equality rather than a printed count.
 
-**This paragraph is about a build with the `ram-wide` feature**, which the
-binary's defaults turn on and the library's baseline leaves off. Without it the
-store is the byte loop throughout and an aligned store can be seen in pieces
-by another host thread, as it could before.
+### Single-copy atomicity at supported widths
 
-**Kept, as of this round: single-copy atomicity, for a naturally aligned
-access.** `RamStore` is a `Vec<AtomicU8>`, and for as long as every access to it
+These measurements used `ram-wide`, enabled by default in the frontend
+and opt-in for the library. Without it another host thread can see
+an aligned multi-byte store in pieces.
+
+`RamStore` is a `Vec<AtomicU8>`, and for as long as every access to it
 was a byte loop a naturally aligned four-byte load racing a naturally aligned
 four-byte store could return a mixture of the old and the new word — a value all
 three architectures forbid (*Intel SDM* volume 3 §9.1.1, ARM DDI 0487 B2.2.1,
@@ -166,42 +209,30 @@ are **zero** now, with eight to nine thousand of the loads seeing the other
 value to show the cores really overlapped.
 
 It followed the **store** — no reader can un-tear a store made in four pieces —
-so that is where it was closed: a naturally aligned store of two, four or eight
-bytes is one host store of that width (`RamStore::write_value`, and `write_at`
+so the fix had to include stores. A naturally aligned store at a
+supported width is one host store of that width (`RamStore::write_value`, and `write_at`
 handed exactly that many bytes), and the loads take the same one access. That is
-what a store the JIT inlines has always been, which used to make the guarantee
-depend on the engine, on the guest architecture (inlining happens only where a
-core publishes `FastMem::store_plan`, which AArch64 and RISC-V do unconditionally
-and x86 does only in long mode) and on whether the block had ended one
-instruction earlier. It no longer does.
+what a store the JIT inlines has always been. Before this change, whether
+a load could tear depended on which engine issued the corresponding store.
 `core::space::store::tests::an_aligned_store_is_never_seen_in_pieces` gates it at
 the store, as an equality.
 
-What is still not kept is narrower, and `core::space::store`'s "Single-copy
-atomicity, and where it stops" lists it: an access that is **not** naturally
-aligned is still a byte loop, which ARM and RISC-V permit and x86 does not when
-the access fits inside one cache line; and an eight-byte store on a 32-bit host
-without a 64-bit store is two halves. The same section has what the wide access
+`core::space::store` documents the remaining limits. An unaligned access
+can still use a byte loop, which matters in particular for x86 accesses
+contained in one cache line. On 32-bit hosts other than wasm32, a
+doubleword may be split into two halves. The same section has what the wide access
 rests on — one scoped `unsafe` reborrow in the sanctioned RAM fast path — and
 the one thing about it the language model declines to define: a *racing* pair of
 accesses of different sizes to the same bytes, which is the pair the JIT's
 inlined stores have always made against these cells.
 
-**Not kept: a plain store against another master's atomic.** This is the
-authoritative account; `core::space::BusLock`, `core::space::ExclusiveMonitor`
-and `SpaceView::write_span` each described a face of it from their own end, and
-now point here instead.
+### A plain store against another master's atomic
 
-One rule explains all of it: **a plain store takes no lock and asks no
-question.** Every mechanism that makes a guest's atomic indivisible is a
-protocol between participants that opt in — `AddressSpace::bus_lock` for a
-`LOCK` prefix, a `FEAT_LSE` atomic and an AMO; `ExclusiveMonitor` for the
-load-reserved pair. An ordinary `STR`/`sd`/`mov` joins neither, so it can land
-inside another master's multi-event operation, and both objects' residuals are
-that one sentence seen from two ends.
-
-There are two windows, and the smaller one is the one the previous three rounds
-were looking at.
+In the original implementation, ordinary stores bypassed the bus lock.
+The monitor checked the reservation and issued the conditional write
+as separate operations. The resulting two windows are shown below.
+Today's shared RAM path guards both operations. Bursts and devices can
+still reach window B.
 
 ```text
 core 0: plain STR [x] <- 6         core 1: ldxr / stxr on [x]
@@ -267,7 +298,7 @@ race-free Rust, and the model requires exactly what the manuals do: "Atomic
 read-modify-write operations shall always read the last value (in the
 modification order) written before the write associated with the
 read-modify-write operation" (C++ `[atomics.order]`; Rust follows the C++20
-model). A guest doing that gets a lost update here.
+model). The original implementation could lose such an update.
 
 **Measured.** Two host threads over one `AddressSpace`, one storing a plain
 aligned doubleword and one running the `LR`/`SC` pair as `cpu::arm::a64::exec`
@@ -280,14 +311,14 @@ bytes, so `RamStore`'s byte loop is not counted as this. **112 to 2 416 lost of
 in every run. Of those, at most 2–13% had a store in flight at the instant of
 the decision, which is the ceiling on window (B)'s share; the rest is (A).
 
-**What closing it costs.** The sound fix is the obvious one — every store takes
-the bus lock — and it works: the same reproducer with the writer holding
-`AddressSpace::bus_lock` loses **zero, in 52 of 52 arms**. The price, on the
-store path that a value store reaches in ~12.7 ns:
+**Historical cost of taking the bus lock on every store.** With the writer
+holding `AddressSpace::bus_lock`, the reproducer lost **zero updates in
+52 of 52 arms**. The tables compare the original implementation with
+that experiment. They do not measure the current monitor guard.
 
 | | 1 B | 2 B | 4 B | 8 B |
 | --- | --- | --- | --- | --- |
-| `AddressSpace::write` today | 13.41 | 12.71 | 12.67 | 13.06 ns |
+| `AddressSpace::write` before the guard | 13.41 | 12.71 | 12.67 | 13.06 ns |
 | … taking the bus lock | 30.74 | 30.94 | 31.00 | 31.29 ns |
 | … with only the "already held?" branch | 12.72 | 12.90 | 12.91 | 14.15 ns |
 
@@ -295,7 +326,7 @@ That is **+18 ns, +144%** uncontended, and uncontended is not the case that
 decides it. Aggregate store throughput, one master per host thread, each
 storing into its own page so that the *only* thing shared is the lock:
 
-| masters | today | with a bus lock on every store |
+| masters | before the guard | with a bus lock on every store |
 | --- | --- | --- |
 | 1 | 67.6 M stores/s | 29.5 |
 | 2 | 40.1 | 12.5 |
@@ -332,23 +363,14 @@ already names, and the axiom above says "no store", not "no change of value". It
 would also need `RamStore` to be single-copy atomic first, and it cannot serve an
 MMIO operand at all.
 
-**So it stays open, deliberately, and the boundary is here rather than in three
-places.** What is bought by leaving it is the store path: 12.7 ns and linear
-scaling. What is paid is that a guest which races a plain store against another
-master's atomic on the same granule can lose that store, under
-`ThreadingMode::Parallel` only — no board in `machines/` selects it,
-`Deterministic` round-robins on one host thread where the finest grain is a whole instruction,
-and `Accel` never reaches either object because the host's silicon performs the
-guest's read-modify-write. The one exception to the `Deterministic` claim is
-`BusLock`'s: a lazily advanced device is caught up from inside the access that
-dispatches to it, so a locked read-modify-write whose operand is *MMIO* can have
-another master's write land inside it even on one thread. A RAM operand cannot.
+The current implementation combines a guarded monitor check with a data
+comparison. It keeps device accesses and translation outside the guard.
+The bus lock experiment above shows why the cost of serializing stores
+on a busy shared space deserves separate measurement.
 
-Closing it is a design review, not a patch, and the number it has to beat is the
-9× above.
+## Barriers
 
-**Kept, as of this round: barriers.** Every data barrier now executes one host
-`fence(SeqCst)` — `DSB`/`DMB` in `cpu::arm::a64::exec`, `FENCE` in
+Every data barrier executes one host `fence(SeqCst)` — `DSB`/`DMB` in `cpu::arm::a64::exec`, `FENCE` in
 `cpu::riscv::exec`, `LFENCE`/`MFENCE`/`SFENCE` in `cpu::x86::fpexec`, and
 `IrHost::fence`'s default, which used to be an empty body under the comment
 *"a no-op on a host with one thread of guest execution"*. What stays a no-op
