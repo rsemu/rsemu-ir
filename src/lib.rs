@@ -1,4 +1,7 @@
 //! The architecture-neutral translation IR.
+
+// Keep the summary when this component is disabled. The links below need its API.
+#![cfg(feature = "ir")]
 //!
 //! `ROADMAP.md` §9 is the design; this module is where it becomes types. The
 //! shape is deliberately small and low-level: typed temporaries, SSA within a
@@ -561,7 +564,6 @@
 //! tier-1 floating point is helper calls into the soft-float implementation
 //! (§9.1), which is what makes guest FP bit-reproducible across hosts.
 
-#![cfg(feature = "ir")]
 #![cfg_attr(not(feature = "std"), no_std)]
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
