@@ -1,8 +1,8 @@
 use super::*;
-use crate::ir::block::{BlockBuilder, InsnStart};
-use crate::ir::op::bitfield_aux;
-use crate::ir::types::Const;
-use crate::ir::verify::verify;
+use crate::block::{BlockBuilder, InsnStart};
+use crate::op::bitfield_aux;
+use crate::types::Const;
+use crate::verify::verify;
 use alloc::collections::BTreeMap;
 use alloc::vec;
 use alloc::vec::Vec;
@@ -545,7 +545,7 @@ fn a_bit_count_over_a_wider_operand_saturates_rather_than_panicking() {
     );
     b.exit_tb();
     let block = b.finish();
-    crate::ir::verify(&block).expect_err("the verifier is the real answer");
+    crate::verify(&block).expect_err("the verifier is the real answer");
 
     let mut i = Interp::new();
     let out = i.run(&block, &mut Host::default());
@@ -1181,7 +1181,7 @@ fn a_pure_helper_publishes_nothing_and_takes_its_id_without_the_flag() {
     // A boundary binding slot 3, then two helpers: the one that is not
     // pure writes the binding out first, the pure one does not, and the
     // host is handed the id without `HELPER_PURE` either way.
-    for (aux, published) in [(42, true), (42 | crate::ir::HELPER_PURE, false)] {
+    for (aux, published) in [(42, true), (42 | crate::HELPER_PURE, false)] {
         let mut host = Host::default();
         let mut b = BlockBuilder::new(0x1000, 0);
         let x = b.imm(Type::I64, Const::Int(9));

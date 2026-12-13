@@ -21,7 +21,7 @@
 //! A block is straight-line SSA **with forward branches** (the module docs,
 //! decision 7), so a [`Opcode::BRCOND`] at `i` targeting `t` skips
 //! `i+1 ..= t-1`. A temporary defined in that window and read at or after `t`
-//! is *undefined* on the taken path — [`Interp`](crate::ir::Interp) reads the
+//! is *undefined* on the taken path — [`Interp`](crate::Interp) reads the
 //! zero its frame was initialized with, and a host register would hold
 //! whatever the last temporary to own it left behind. Those are different
 //! numbers, and no test that does not take the branch can tell.
@@ -88,10 +88,10 @@
 //! The same block always allocates the same way, which `ROADMAP.md` §0 needs
 //! for a state hash to be an identity rather than a coincidence.
 
-use crate::ir::block::Block;
-use crate::ir::op::Opcode;
-use crate::ir::pass::Liveness;
-use crate::ir::types::Temp;
+use crate::block::Block;
+use crate::op::Opcode;
+use crate::pass::Liveness;
+use crate::types::Temp;
 use alloc::vec;
 use alloc::vec::Vec;
 
@@ -108,7 +108,7 @@ pub enum Home {
     /// Its slot in the temporary frame.
     ///
     /// Also where the exception path reads it, so a temporary named at an
-    /// [`InsnStart`](crate::ir::InsnStart) boundary must reach here whatever
+    /// [`InsnStart`](crate::InsnStart) boundary must reach here whatever
     /// else it does — see [`Allocation::frame_backed`].
     Frame,
     /// A host register, in the backend's own numbering.
@@ -170,7 +170,7 @@ impl Allocation {
     ///
     /// True for a spilled temporary, and true for one that lives in a register
     /// but is **also** written through to the frame because an
-    /// [`InsnStart`](crate::ir::InsnStart) names it as live guest state. That
+    /// [`InsnStart`](crate::InsnStart) names it as live guest state. That
     /// second case is the whole of `ROADMAP.md` §9's precise-exception
     /// requirement in this design: the exception path materializes
     /// architectural state out of the frame, so the values it will ask for are
@@ -263,7 +263,7 @@ pub fn linear_scan(
 /// wrong answer rather than a cheaper one, and [`Allocation::absent`] is how
 /// the backend learns which were taken:
 ///
-/// * a temporary an [`InsnStart`](crate::ir::InsnStart) names — the exception
+/// * a temporary an [`InsnStart`](crate::InsnStart) names — the exception
 ///   path reads it out of the frame, from outside generated code, so it needs
 ///   its slot written whatever else is true of it;
 /// * a temporary rule 1 or its neighbour pins — a definition a branch can jump
@@ -474,7 +474,7 @@ fn any(counts: &[u32], lo: u32, hi: u32) -> bool {
 /// * a definition a forward branch can jump over — see rule 1 in the module
 ///   docs;
 /// * a temporary **read before it is assigned**, which
-///   [`verify`](crate::ir::verify) rejects but which nothing obliges a caller
+///   [`verify`](crate::verify) rejects but which nothing obliges a caller
 ///   to have run: `compile` is public and the dispatcher does not verify. The
 ///   interpreter reads the zero its frame was initialized with; a register
 ///   would hold the previous owner's value. Pinning makes a malformed block

@@ -1,7 +1,7 @@
 use super::*;
-use crate::ir::block::{BlockBuilder, InsnStart, RegSlot};
-use crate::ir::op::Opcode;
-use crate::ir::types::{Const, Type};
+use crate::block::{BlockBuilder, InsnStart, RegSlot};
+use crate::op::Opcode;
+use crate::types::{Const, Type};
 use alloc::vec;
 
 const SAVED: [u8; 2] = [0, 1];

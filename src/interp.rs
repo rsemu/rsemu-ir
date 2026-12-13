@@ -111,21 +111,19 @@
 //! * **Where the bitfield ops keep their position and length.** An `Inst` has
 //!   one immediate and one `aux` word, and [`Opcode::DEPOSIT`] and
 //!   [`Opcode::EXTRACT`] need two numbers, so they are packed into `aux` by
-//!   [`bitfield_aux`](crate::ir::bitfield_aux). A backend-local convention is
+//!   [`bitfield_aux`](crate::bitfield_aux). A backend-local convention is
 //!   not where this belongs;
 //!   it is recorded here until the first frontend says what it wants.
 
-use crate::core::error::{BusError, Error, Result};
-use crate::core::space::MemResult;
-use crate::core::sync::Ordering;
-use crate::core::value::Width;
-use crate::ir::block::{Block, InsnStart, Inst, RegSlot};
-use crate::ir::op::{
-    AccessKind, Cond, MemOp, Opcode, Sign, bitfield_parts, helper_id, helper_is_pure,
-};
-use crate::ir::types::{Temp, Type};
+use crate::block::{Block, InsnStart, Inst, RegSlot};
+use crate::op::{AccessKind, Cond, MemOp, Opcode, Sign, bitfield_parts, helper_id, helper_is_pure};
+use crate::types::{Temp, Type};
 use alloc::format;
 use alloc::vec::Vec;
+use rsemu_core::error::{BusError, Error, Result};
+use rsemu_core::space::MemResult;
+use rsemu_core::sync::Ordering;
+use rsemu_core::value::Width;
 
 /// A run of guest instruction boundaries and the charges between them, as
 /// [`IrHost::stretch`] is handed one.
@@ -452,7 +450,7 @@ pub trait IrHost {
     /// cannot see it, and the fence is a handful of nanoseconds on an
     /// instruction a real guest executes in the low permille of its stream.
     fn fence(&mut self) {
-        crate::core::sync::fence(Ordering::SeqCst);
+        rsemu_core::sync::fence(Ordering::SeqCst);
     }
 
     /// Call a helper by id, with the block's arguments, returning its one or
@@ -609,7 +607,7 @@ impl Interp {
 
     /// Execute `block` against `host`, and say why it stopped.
     ///
-    /// The block is expected to have passed [`verify`](crate::ir::verify)
+    /// The block is expected to have passed [`verify`](crate::verify)
     /// first; it is not required to, and an unverified block that is malformed
     /// yields [`Error::Ir`] rather than a panic, because the fuzz targets run
     /// this path.
@@ -711,7 +709,7 @@ impl Interp {
         self.boundaries
     }
 
-    /// The index into [`Block::marks`](crate::ir::Block::marks) of the boundary
+    /// The index into [`Block::marks`](crate::Block::marks) of the boundary
     /// the run last reached, or `None` if it reached none.
     ///
     /// What a caller reads the *static* tick column off, which is the column
@@ -1220,7 +1218,7 @@ impl Interp {
                 // pending boundary is written out before it runs. A pure one
                 // reads nothing but its operands and changes nothing the world
                 // sees, so it neither publishes nor commits
-                // (`crate::ir::HELPER_PURE`).
+                // (`crate::HELPER_PURE`).
                 if !helper_is_pure(inst.aux) {
                     self.committed = true;
                     self.publish(block, host);

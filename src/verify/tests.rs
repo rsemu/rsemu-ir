@@ -1,6 +1,6 @@
 use super::*;
-use crate::ir::block::{BlockBuilder, InsnStart};
-use crate::ir::types::Const;
+use crate::block::{BlockBuilder, InsnStart};
+use crate::types::Const;
 use alloc::vec::Vec;
 
 fn mark(pc: u64, ticks: u64) -> InsnStart {

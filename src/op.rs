@@ -1,7 +1,7 @@
 //! Opcodes, and the descriptors that ride on them.
 
-use crate::core::value::Width;
 use ::core::fmt;
+use rsemu_core::value::Width;
 
 /// An IR opcode.
 ///
@@ -44,7 +44,7 @@ impl Opcode {
     pub const EXTRACT: Opcode = Opcode(0x07);
     /// Read a piece of guest architectural state into a temporary.
     ///
-    /// The slot number rides in [`Inst::aux`](crate::ir::Inst::aux).
+    /// The slot number rides in [`Inst::aux`](crate::Inst::aux).
     ///
     /// **Asymmetric on purpose: there is no `set_slot`.** A write to guest
     /// state is a *rebinding* — the slot maps to a new temporary from that
@@ -230,7 +230,7 @@ impl Opcode {
     pub const CHARGE: Opcode = Opcode(0x64);
     /// Mark a guest instruction boundary.
     ///
-    /// Refers to an [`InsnStart`](crate::ir::InsnStart) in the block. Nothing
+    /// Refers to an [`InsnStart`](crate::InsnStart) in the block. Nothing
     /// may be reordered across one, which is what makes a fault deliverable at
     /// the architecturally correct PC with the architecturally correct tick
     /// count.

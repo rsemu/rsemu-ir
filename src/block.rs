@@ -1,8 +1,8 @@
 //! Translation blocks: instructions, guest instruction boundaries, and the
 //! builder a frontend drives.
 
-use crate::ir::op::{Cond, MemOp, Opcode};
-use crate::ir::types::{Const, Temp, Type};
+use crate::op::{Cond, MemOp, Opcode};
+use crate::types::{Const, Temp, Type};
 use ::core::fmt;
 use alloc::vec;
 use alloc::vec::Vec;
@@ -52,8 +52,8 @@ pub struct InsnStart {
     /// charged by the access itself, through the host, and are *not* in this
     /// column. The two add up — that identity is what the differential harness
     /// checks — and the exact retired count at a fault is
-    /// [`Fault::retired_ticks`](crate::ir::Fault::retired_ticks), which
-    /// [`Interp`](crate::ir::Interp) measures rather than reads off here.
+    /// [`Fault::retired_ticks`](crate::Fault::retired_ticks), which
+    /// [`Interp`](crate::Interp) measures rather than reads off here.
     ///
     /// This column is therefore what a *frontend* is accountable for, and it
     /// is monotonic across a block's boundaries whatever the accesses did,
@@ -77,7 +77,7 @@ pub struct InsnStart {
     /// an *exit* boundary and may name more than the ones before it — the
     /// program counter, typically — because nothing on that path follows it.
     ///
-    /// This is not checked by [`verify`](crate::ir::verify), because "reachable
+    /// This is not checked by [`verify`](crate::verify), because "reachable
     /// from" needs the branch graph and a superblock's exits make that
     /// non-trivial; it is asserted per frontend instead. For the first one that
     /// is `cpu::riscv::lift`'s
@@ -251,7 +251,7 @@ impl Block {
     ///
     /// `order` is a permutation of `0 .. insts().len()`. It is **not checked**
     /// — a caller that repeats or omits an index gets a block that repeats or
-    /// omits an instruction, and [`verify`](crate::ir::verify) is what says so
+    /// omits an instruction, and [`verify`](crate::verify) is what says so
     /// — but a [`Opcode::BRCOND`]'s `aux` is repointed at wherever its target
     /// went, exactly as `retain` repoints one at wherever its target slid to.
     /// A target the order drops leaves the branch pointing past the end, which
@@ -398,7 +398,7 @@ impl BlockBuilder {
         self.emit(op, ty, &[a])
     }
 
-    /// Call a pure helper ([`HELPER_PURE`](crate::ir::HELPER_PURE)) of id
+    /// Call a pure helper ([`HELPER_PURE`](crate::HELPER_PURE)) of id
     /// `id` on `srcs`, yielding its result of type `ty` and, where `second`
     /// names a type, its second result.
     pub fn call_pure(
@@ -418,7 +418,7 @@ impl BlockBuilder {
             srcs,
             None,
             None,
-            id | crate::ir::HELPER_PURE,
+            id | crate::HELPER_PURE,
         );
         (dst, dst2)
     }

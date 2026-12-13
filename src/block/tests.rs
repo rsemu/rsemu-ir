@@ -1,7 +1,7 @@
 use super::*;
-use crate::core::value::Width;
-use crate::ir::op::MemOp;
+use crate::op::MemOp;
 use alloc::vec;
+use rsemu_core::value::Width;
 
 fn mark(pc: u64, ticks: u64) -> InsnStart {
     InsnStart {

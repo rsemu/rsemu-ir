@@ -9,12 +9,12 @@
 //! type agreement, and the two invariants that make precise exceptions and
 //! exact tick accounting possible at all (see the module docs).
 
-use crate::core::error::{Error, Result};
-use crate::ir::block::Block;
-use crate::ir::op::Opcode;
-use crate::ir::types::{Temp, Type};
+use crate::block::Block;
+use crate::op::Opcode;
+use crate::types::{Temp, Type};
 use alloc::format;
 use alloc::vec;
+use rsemu_core::error::{Error, Result};
 
 /// Check a block, or say what is wrong with it.
 ///
@@ -59,7 +59,7 @@ pub fn verify(block: &Block) -> Result<()> {
         // the sole control flow inside a block is a jump *ahead*; a backward
         // one would need a fixpoint and would silently get a wrong answer
         // instead of an error. And a target past the end is a block that runs
-        // off into nothing — [`Interp`](crate::ir::Interp) reports it, but a
+        // off into nothing — [`Interp`](crate::Interp) reports it, but a
         // host backend would have emitted a jump to a label it never placed.
         if inst.op == Opcode::BRCOND {
             let target = inst.aux as usize;
@@ -145,7 +145,7 @@ pub fn verify(block: &Block) -> Result<()> {
             // a bit count counts within it, a `bswap` lane divides it, a
             // widening multiply's high half starts at it.
             //
-            // [`Interp`](crate::ir::Interp) computes at the operand's width and
+            // [`Interp`](crate::Interp) computes at the operand's width and
             // masks at the instruction's, which for `clz.i32` over an `i64`
             // reaches `a.leading_zeros() - (128 - 32)` and **underflows** — a
             // debug-build panic on a block this verifier used to accept. The

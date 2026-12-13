@@ -56,9 +56,9 @@
 //! branch in it would need the fixpoint, and no frontend can build one today —
 //! the IR has no label-defining op.
 
-use crate::ir::block::{Block, InsnStart, RegSlot};
-use crate::ir::op::{MemOp, Opcode, helper_is_pure};
-use crate::ir::types::Temp;
+use crate::block::{Block, InsnStart, RegSlot};
+use crate::op::{MemOp, Opcode, helper_is_pure};
+use crate::types::Temp;
 use alloc::vec;
 use alloc::vec::Vec;
 
@@ -74,7 +74,7 @@ pub struct TempLife {
     /// The index of the instruction that assigns this temporary.
     ///
     /// `None` for one that was allocated and never assigned — which
-    /// [`BlockBuilder::temp`](crate::ir::BlockBuilder::temp) permits, and
+    /// [`BlockBuilder::temp`](crate::BlockBuilder::temp) permits, and
     /// which dead-code elimination leaves behind wherever it removed a
     /// definition.
     pub def: Option<u32>,
@@ -239,7 +239,7 @@ fn must_keep(op: Opcode, mem: Option<MemOp>, has_result: bool) -> bool {
 /// Returns a new block; the input is untouched. Temporary numbering and the
 /// boundary records survive unchanged, so a [`Temp`] taken from the input
 /// still names the same value in the output, and the result passes
-/// [`verify`](crate::ir::verify) whenever the input did.
+/// [`verify`](crate::verify) whenever the input did.
 ///
 /// One backward walk suffices, chains included — the popcount feeding the mask
 /// feeding the parity flag all go together — because a definition always
@@ -417,7 +417,7 @@ fn seed_boundary(mark: &InsnStart, needed: &mut [bool]) {
 /// 3. **Never above a [`Opcode::CALL_HELPER`].** A helper is arbitrary Rust
 ///    that may write the guest's registers (`ir`'s decision 4), so the slot's
 ///    value is not the same on both sides of one. A pure helper
-///    ([`HELPER_PURE`](crate::ir::HELPER_PURE)) touches no guest state, and
+///    ([`HELPER_PURE`](crate::HELPER_PURE)) touches no guest state, and
 ///    is crossed like arithmetic.
 /// 4. **Never at all when an earlier boundary binds the same slot.** Reading a
 ///    slot some boundary's [`InsnStart::live`] mapping names is what makes a
@@ -438,7 +438,7 @@ fn seed_boundary(mark: &InsnStart, needed: &mut [bool]) {
 ///
 /// Returns a new block; the input is untouched. Temporary numbering and the
 /// boundary records survive unchanged, and the result passes
-/// [`verify`](crate::ir::verify) whenever the input did.
+/// [`verify`](crate::verify) whenever the input did.
 #[must_use]
 pub fn hoist_slot_reads(block: &Block) -> Block {
     let insts = block.insts();

@@ -1,9 +1,9 @@
 use super::*;
-use crate::core::value::Width;
-use crate::ir::block::{BlockBuilder, RegSlot};
-use crate::ir::op::Cond;
-use crate::ir::types::{Const, Type};
-use crate::ir::verify;
+use crate::block::{BlockBuilder, RegSlot};
+use crate::op::Cond;
+use crate::types::{Const, Type};
+use crate::verify;
+use rsemu_core::value::Width;
 
 fn mark(pc: u64, ticks: u64, live: &[(RegSlot, Temp)]) -> InsnStart {
     InsnStart {
@@ -314,7 +314,7 @@ impl Trace {
     }
 }
 
-impl crate::ir::IrHost for Trace {
+impl crate::IrHost for Trace {
     fn read_slot(&mut self, slot: RegSlot) -> u128 {
         let v = self
             .state
@@ -340,11 +340,11 @@ impl crate::ir::IrHost for Trace {
     }
     // No block here touches memory: the pass moves slot reads, and a slot
     // read is not an access. A block that did would be a different test.
-    fn load(&mut self, _mem: &MemOp, _addr: u64) -> crate::core::space::MemResult<u64> {
-        crate::core::space::MemResult::Ok(0)
+    fn load(&mut self, _mem: &MemOp, _addr: u64) -> rsemu_core::space::MemResult<u64> {
+        rsemu_core::space::MemResult::Ok(0)
     }
-    fn store(&mut self, _mem: &MemOp, _addr: u64, _value: u64) -> crate::core::space::MemResult {
-        crate::core::space::MemResult::Ok(())
+    fn store(&mut self, _mem: &MemOp, _addr: u64, _value: u64) -> rsemu_core::space::MemResult {
+        rsemu_core::space::MemResult::Ok(())
     }
 }
 
@@ -367,9 +367,9 @@ fn reads(t: &Trace) -> Vec<&str> {
         .collect()
 }
 
-fn observe(block: &Block, slots: &[(RegSlot, u64)]) -> (crate::ir::Outcome, Trace) {
+fn observe(block: &Block, slots: &[(RegSlot, u64)]) -> (crate::Outcome, Trace) {
     let mut host = Trace::new(slots);
-    let out = crate::ir::Interp::new()
+    let out = crate::Interp::new()
         .run(block, &mut host)
         .expect("the block runs");
     (out, host)

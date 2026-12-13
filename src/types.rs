@@ -91,7 +91,7 @@ impl fmt::Display for Type {
     }
 }
 
-/// An SSA temporary, numbered within its [`Block`](crate::ir::Block).
+/// An SSA temporary, numbered within its [`Block`](crate::Block).
 ///
 /// Assigned exactly once, which the verifier checks. The number is an index
 /// into the block's type table, so a `Temp` is only meaningful alongside the
