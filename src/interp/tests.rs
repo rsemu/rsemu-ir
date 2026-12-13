@@ -17,6 +17,7 @@ struct Host {
     slots: BTreeMap<u16, u128>,
     mem: BTreeMap<u64, u8>,
     ticks: u64,
+    budget: Option<u64>,
     boundaries: Vec<(u64, u64, u64)>,
     published: Vec<(u16, u128)>,
     faults: BTreeMap<u64, BusError>,
@@ -78,6 +79,10 @@ impl IrHost for Host {
 
     fn insn_start(&mut self, mark: &InsnStart) {
         self.boundaries.push((mark.pc, mark.next_pc, mark.ticks));
+    }
+
+    fn spent(&self) -> bool {
+        self.budget.is_some_and(|budget| self.ticks >= budget)
     }
 
     fn rmw(
@@ -867,6 +872,45 @@ fn ticks_are_charged_exactly_and_boundaries_are_published_in_order() {
 }
 
 #[test]
+fn a_tick_budget_stops_at_the_next_resumable_boundary() {
+    let mut b = started();
+    b.charge(2);
+    let first = b.imm(Type::I64, Const::Int(42));
+    b.insn_start(InsnStart {
+        live: vec![(RegSlot(3), first)],
+        ..mark(0x1004, 2)
+    });
+    b.charge(3);
+    let second = b.imm(Type::I64, Const::Int(99));
+    b.insn_start(InsnStart {
+        live: vec![(RegSlot(3), second)],
+        ..mark(0x1008, 5)
+    });
+    b.exit_tb();
+    let block = b.finish();
+    verify(&block).unwrap();
+
+    // The first instruction always runs. At the exit marker the successor
+    // belongs to the terminator, so even an exhausted budget lets it run.
+    let mut interp = Interp::new();
+    for (budget, outcome, ticks, count, value) in [
+        (0, Outcome::Spent { pc: 0x1004 }, 2, 2, 42),
+        (2, Outcome::Spent { pc: 0x1004 }, 2, 2, 42),
+        (3, Outcome::Exit, 5, 3, 99),
+    ] {
+        let mut host = Host {
+            budget: Some(budget),
+            ..Host::default()
+        };
+        assert_eq!(interp.run(&block, &mut host).unwrap(), outcome);
+        assert_eq!((interp.ticks(), host.ticks), (ticks, ticks));
+        assert_eq!(interp.boundaries(), count);
+        assert_eq!(host.boundaries.len() as u64, count);
+        assert_eq!(host.published, vec![(3, value)]);
+    }
+}
+
+#[test]
 fn guest_state_is_written_out_once_however_many_boundaries_a_trace_has() {
     // The saving superblocks are for: a trace binds the same slot at every
     // boundary and the host must see one write, not one per instruction.
@@ -1358,6 +1402,23 @@ fn a_malformed_block_is_a_message_and_not_a_panic() {
         format!("{err}").contains("too few source operands"),
         "{err}"
     );
+
+    // Bookkeeping still validates its operands on unverified blocks.
+    for (op, message) in [
+        (Opcode::CHARGE, "a charge needs a tick count"),
+        (
+            Opcode::INSN_START,
+            "the boundary marker points at no record",
+        ),
+    ] {
+        let mut b = started();
+        b.emit_raw(op, Type::I64, None, None, &[], None, None, 1);
+        b.exit_tb();
+        let err = Interp::new()
+            .run(&b.finish(), &mut Host::default())
+            .expect_err("missing charge or boundary record");
+        assert!(format!("{err}").contains(message), "{err}");
+    }
 
     // A backward branch that never stops.
     let mut b = started();

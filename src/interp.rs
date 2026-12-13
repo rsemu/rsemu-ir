@@ -651,7 +651,77 @@ impl Interp {
                     Self::STEP_LIMIT
                 )));
             }
-            match self.step(block, inst, at, host)? {
+            // Most guest instructions have both a boundary and a charge.
+            // Neither needs operands or a result. Handle them in the loop so
+            // they skip the call into the full opcode decoder, while keeping
+            // each host callback and the step limit in program order.
+            let step = match inst.op {
+                Opcode::CHARGE => {
+                    let ticks = inst
+                        .imm
+                        .ok_or_else(|| ir_err(at, inst.op, "a charge needs a tick count"))?
+                        .bits() as u64;
+                    // Exactly, where it was written: the count is hashed output.
+                    self.ticks = self.ticks.wrapping_add(ticks);
+                    self.committed = true;
+                    host.charge(ticks);
+                    Step::Next
+                }
+                Opcode::INSN_START => {
+                    let mark = block.marks().get(inst.aux as usize).ok_or_else(|| {
+                        ir_err(at, inst.op, "the boundary marker points at no record")
+                    })?;
+                    // The mapping is *remembered*, not written out: the previous
+                    // boundary's is superseded here, so publishing it would be work
+                    // thrown away, and the new one is only needed if something can
+                    // observe guest state before the next boundary (module docs).
+                    // Every live temporary named here is already assigned — the
+                    // verifier checks that — so nothing is lost by deferring.
+                    self.mark = Some(inst.aux);
+                    self.published = false;
+                    self.boundaries = self.boundaries.wrapping_add(1);
+                    self.boundary_pc = mark.pc;
+                    // The charged count rather than `mark.ticks`, which is the
+                    // static column and undercounts once an access in this block
+                    // has spent a data-dependent tick.
+                    self.retired = self.ticks;
+                    // Restart granularity is the guest instruction, so the previous
+                    // one's commits stop blocking a retry here.
+                    self.committed = false;
+                    host.insn_start(mark);
+                    // The tick allowance, asked here and nowhere else. Two
+                    // boundaries are never asked at, and both exclusions are
+                    // load-bearing rather than tidy.
+                    //
+                    // **The block's first**, because a run that retired nothing
+                    // would leave the guest exactly where it found it, and the
+                    // interpreter this must agree with always retires one guest
+                    // instruction before it looks at a budget again.
+                    //
+                    // **An exit boundary** — one a terminator follows — because
+                    // [`InsnStart::pc`] is *static* and a block whose successor is
+                    // computed does not know it at lift time: `cpu::x86::lift`
+                    // closes a `RET` with a boundary carrying the program-order
+                    // EIP and the real target in the [`RegSlot`] the map names, so
+                    // leaving there and believing `mark.pc` resumes the guest one
+                    // instruction past the end of the block. Nothing is lost by
+                    // skipping it: the terminator is the next instruction, the
+                    // block ends of its own accord with the PC its map published,
+                    // and the caller stops the chain at the block boundary
+                    // instead. See [`IrHost::spent`].
+                    if self.boundaries > 1
+                        && host.spent()
+                        && !insts
+                            .get(at + 1)
+                            .is_some_and(|next| next.op.is_terminator())
+                    {
+                        return Ok(Outcome::Spent { pc: mark.pc });
+                    }
+                    Step::Next
+                }
+                _ => self.step(block, inst, at, host)?,
+            };
+            match step {
                 Step::Next => at += 1,
                 Step::Jump(target) => {
                     if target >= insts.len() {
@@ -1231,70 +1301,6 @@ impl Interp {
                     self.set(block, dst2, second, at, op)?;
                 }
             }
-            Opcode::CHARGE => {
-                let ticks = inst
-                    .imm
-                    .ok_or_else(|| ir_err(at, op, "a charge needs a tick count"))?
-                    .bits() as u64;
-                // Exactly, where it was written: the count is hashed output.
-                self.ticks = self.ticks.wrapping_add(ticks);
-                self.committed = true;
-                host.charge(ticks);
-            }
-            Opcode::INSN_START => {
-                let mark = block
-                    .marks()
-                    .get(inst.aux as usize)
-                    .ok_or_else(|| ir_err(at, op, "the boundary marker points at no record"))?;
-                // The mapping is *remembered*, not written out: the previous
-                // boundary's is superseded here, so publishing it would be work
-                // thrown away, and the new one is only needed if something can
-                // observe guest state before the next boundary (module docs).
-                // Every live temporary named here is already assigned — the
-                // verifier checks that — so nothing is lost by deferring.
-                self.mark = Some(inst.aux);
-                self.published = false;
-                self.boundaries = self.boundaries.wrapping_add(1);
-                self.boundary_pc = mark.pc;
-                // The charged count rather than `mark.ticks`, which is the
-                // static column and undercounts once an access in this block
-                // has spent a data-dependent tick.
-                self.retired = self.ticks;
-                // Restart granularity is the guest instruction, so the previous
-                // one's commits stop blocking a retry here.
-                self.committed = false;
-                host.insn_start(mark);
-                // The tick allowance, asked here and nowhere else. Two
-                // boundaries are never asked at, and both exclusions are
-                // load-bearing rather than tidy.
-                //
-                // **The block's first**, because a run that retired nothing
-                // would leave the guest exactly where it found it, and the
-                // interpreter this must agree with always retires one guest
-                // instruction before it looks at a budget again.
-                //
-                // **An exit boundary** — one a terminator follows — because
-                // [`InsnStart::pc`] is *static* and a block whose successor is
-                // computed does not know it at lift time: `cpu::x86::lift`
-                // closes a `RET` with a boundary carrying the program-order
-                // EIP and the real target in the [`RegSlot`] the map names, so
-                // leaving there and believing `mark.pc` resumes the guest one
-                // instruction past the end of the block. Nothing is lost by
-                // skipping it: the terminator is the next instruction, the
-                // block ends of its own accord with the PC its map published,
-                // and the caller stops the chain at the block boundary
-                // instead. See [`IrHost::spent`].
-                if self.boundaries > 1
-                    && host.spent()
-                    && !block
-                        .insts()
-                        .get(at + 1)
-                        .is_some_and(|next| next.op.is_terminator())
-                {
-                    return Ok(Step::Done(Outcome::Spent { pc: mark.pc }));
-                }
-            }
-
             _ => return Ok(Step::Done(Outcome::Unsupported { op, at })),
         }
         Ok(Step::Next)
