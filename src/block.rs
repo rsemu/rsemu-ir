@@ -147,6 +147,7 @@ impl Block {
 
     /// The source operands of the instruction at `index`.
     #[must_use]
+    #[inline]
     pub fn srcs(&self, index: usize) -> &[Temp] {
         let inst = &self.insts[index];
         let start = inst.src_start as usize;

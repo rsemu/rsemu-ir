@@ -1488,3 +1488,18 @@ fn a_bitfield_that_leaves_its_type_is_rejected() {
     let err = outcome.expect_err("the field runs off the end of the type");
     assert!(format!("{err}").contains("does not fit"), "{err}");
 }
+
+#[test]
+fn typed_masks_cover_exactly_the_bits_each_type_carries() {
+    for ty in [
+        Type::I1,
+        Type::I32,
+        Type::I64,
+        Type::I128,
+        Type::F32,
+        Type::F64,
+        Type::V128,
+    ] {
+        assert_eq!(type_mask(ty), mask_bits(ty.bits()), "{ty:?}");
+    }
+}

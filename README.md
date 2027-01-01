@@ -44,6 +44,25 @@ fn main() {
 The default features are `ir` and `std`. For a `no_std` build with
 `alloc`, disable default features and enable `ir`.
 
+## Measuring portable execution
+
+The CPU frontends expose `Interp` as the `jit` engine. Run these commands
+in the corresponding CPU repositories to measure it on real instruction
+streams. Keep the instruction count and scheduler budget fixed when
+comparing builds.
+
+```sh
+# rsemu-cpu-x86
+cargo bench --all-features --bench x86_dispatch -- --compare --insns 2000000 --reps 3
+# rsemu-cpu-arm
+cargo bench --all-features --bench arm32_dispatch -- --engine jit --insns 2000000 --reps 3
+cargo bench --all-features --bench a64_dispatch -- --tables core --engines jit --insns 2000000 --reps 3
+```
+
+On x86 and AArch64 these commands check the final state against the
+CPU interpreter. For AArch32 compare each row's instruction count,
+cycles per instruction and fingerprint across builds.
+
 ## Developing
 
 Clone [rsemu-dev](https://github.com/rsemu/rsemu-dev) and run these commands

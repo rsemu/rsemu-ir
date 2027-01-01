@@ -844,7 +844,7 @@ impl Interp {
             .temps
             .get_mut(temp.index())
             .ok_or_else(|| ir_err(at, op, "a result was never allocated in this block"))?;
-        *slot = value & mask_bits(ty.bits());
+        *slot = value & type_mask(ty);
         Ok(())
     }
 
@@ -868,6 +868,10 @@ impl Interp {
         })))
     }
 
+    // The sole caller is the dispatch loop. Keeping Step and its large
+    // fault payload inside that loop avoids returning them through memory
+    // for every arithmetic operation.
+    #[inline(always)]
     fn step<H: IrHost + ?Sized>(
         &mut self,
         block: &Block,
@@ -879,7 +883,7 @@ impl Interp {
         let ty = inst.ty;
         let srcs = block.srcs(at);
         let w = ty.bits();
-        let m = mask_bits(w);
+        let m = type_mask(ty);
 
         // Fetching a source is common enough to deserve a name; the arity check
         // is what turns a malformed block into a message instead of a panic.
@@ -1376,6 +1380,19 @@ impl Interp {
     }
 }
 
+/// Full-width masks for typed temporaries. Use the finite set of
+/// constants directly here. Forming a variable-width 128-bit shift for
+/// every write is expensive even on a 64-bit host.
+#[inline]
+const fn type_mask(ty: Type) -> u128 {
+    match ty {
+        Type::I1 => 1,
+        Type::I32 | Type::F32 => u32::MAX as u128,
+        Type::I64 | Type::F64 => u64::MAX as u128,
+        Type::I128 | Type::V128 => u128::MAX,
+    }
+}
+
 /// A mask with `bits` low bits set, saturating at 128.
 #[inline]
 const fn mask_bits(bits: u32) -> u128 {
@@ -1462,6 +1479,8 @@ fn require_int(ty: Type, at: usize, op: Opcode) -> Result<()> {
 }
 
 /// An error naming the instruction, in the shape the verifier uses.
+#[cold]
+#[inline(never)]
 fn ir_err(at: usize, op: Opcode, what: &str) -> Error {
     Error::Ir(format!("instruction {at} ({op}): {what}"))
 }
